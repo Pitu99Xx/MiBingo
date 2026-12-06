@@ -19,6 +19,8 @@ const db = getFirestore();
 // En las pruebas locales (emulador con MIBINGO_FAST=1) todo va 10 veces más rápido.
 const FAST = process.env.MIBINGO_FAST === "1" ? 10 : 1;
 const PRICE = 20, FALSE_PENALTY = 10, PICK_MS = 60_000, CLAIM_MS = 2000 / FAST;
+/** Margen con el que un móvil puede avisar antes de tiempo (cubre lo que tarda la conexión). */
+const EARLY_MS = 900;
 const SPLIT = { linea: .3, bingo: .7 } as const;
 const SPEED_MS = { lento: 6000 / FAST, normal: 4300 / FAST, rapido: 2800 / FAST } as const;
 const BOTS = [
@@ -82,7 +84,8 @@ async function getUser(tx: Transaction | null, uid: string) {
 }
 
 // ---------- la función ----------
-export const mesa = onCall({ region: "europe-southwest1", memory: "256MiB", maxInstances: 20, timeoutSeconds: 30 }, async req => {
+// Un procesador entero (con 256 MB solo daba una fracción) para que cada paso de la partida tarde menos.
+export const mesa = onCall({ region: "europe-southwest1", memory: "512MiB", cpu: 1, concurrency: 40, maxInstances: 20, timeoutSeconds: 30 }, async req => {
   const uid = req.auth?.uid;
   if (!uid) fail("Inicia sesión para jugar con amigos.", "permission-denied");
   const tok = req.auth!.token as { email_verified?: boolean; firebase?: { sign_in_provider?: string } };
@@ -251,7 +254,11 @@ async function tick(code: string) {
   const quick = await roomRef(code).get();
   if (!quick.exists) return {};
   const q = quick.data() as Room;
-  if (!["picking", "playing"].includes(q.status) || Date.now() < q.nextEventAt - 40) return {};
+  if (!["picking", "playing"].includes(q.status)) return {};
+  // El móvil avisa un poco antes de la hora; aquí se espera al momento exacto para que la bola salga puntual.
+  const wait = q.nextEventAt - Date.now();
+  if (wait > EARLY_MS) return {};
+  if (wait > 0) await new Promise(res => setTimeout(res, wait));
   await db.runTransaction(async tx => {
     const [rs, ss] = await Promise.all([tx.get(roomRef(code)), tx.get(secretRef(code))]);
     const r = rs.data() as Room, sec = ss.data() as Secret, now = Date.now();
@@ -272,23 +279,18 @@ async function tick(code: string) {
     const patch: Record<string, unknown> = {};
     // 1) Resolver lo cantado
     if (r.claim && now >= r.claim.at + CLAIM_MS) resolve(tx, r, sec, now, patch);
-    // 2) Los bots marcan lo que les toca
     if (r.status === "playing") {
-      const due = sec.pending.filter(p => p.due <= now);
-      if (due.length) {
-        sec.pending = sec.pending.filter(p => p.due > now);
-        due.forEach(p => { const c = sec.bots[p.b].cards[p.c]; if (!c.marked.includes(p.n)) c.marked.push(p.n); });
-        botProgress(r, sec, now);
-      }
-      // 3) Los bots cantan
+      sec.pending = [];
+      // 2) Los bots cantan
       sec.botClaimAt.forEach((t, b) => { if (t !== null && t <= now && sec.botClaimFor[b] === r.phase) { sec.botClaimAt[b] = null; addClaim(r, `b:${b}`, r.phase, now); } });
-      // 4) Sacar bola
+      // 3) Sacar bola; los bots la marcan en el acto y, si completan, cantan con su tiempo de reacción.
       if (!r.claim && now >= r.nextDrawAt) {
         const n = sec.bag.pop();
         if (n === undefined) { r.status = "over"; }
         else {
           r.drawn = [...r.drawn, n];
-          sec.bots.forEach((bt, b) => bt.cards.forEach((c, ci) => { if (c.grid.includes(n)) sec.pending.push({ b, c: ci, n, due: now + between(800, 2400) / FAST }); }));
+          sec.bots.forEach(bt => bt.cards.forEach(c => { if (c.grid.includes(n) && !c.marked.includes(n)) c.marked.push(n); }));
+          botProgress(r, sec, now, [1100, 3300]);
           r.nextDrawAt = now + SPEED_MS[r.cfg.speed];
         }
       }
@@ -304,17 +306,17 @@ async function tick(code: string) {
 }
 
 /** Actualiza lo que le falta a cada bot y, si completa, programa que cante. */
-function botProgress(r: Room, sec: Secret, now: number) {
+function botProgress(r: Room, sec: Secret, now: number, reaction: [number, number] = [300, 900]) {
   sec.bots.forEach((bt, b) => {
     const left = Math.min(...bt.cards.map(c => leftFor(c, new Set(c.marked), r.phase)));
     r.bots[b] = { ...r.bots[b], left };
-    if (left === 0 && sec.botClaimFor[b] !== r.phase) { sec.botClaimFor[b] = r.phase; sec.botClaimAt[b] = now + between(300, 900) / FAST; }
+    if (left === 0 && sec.botClaimFor[b] !== r.phase) { sec.botClaimFor[b] = r.phase; sec.botClaimAt[b] = now + between(reaction[0], reaction[1]) / FAST; }
   });
 }
 
 function nextEvent(r: Room, sec: Secret) {
   if (r.status !== "playing") return 0;
-  const times = [r.claim ? r.claim.at + CLAIM_MS : r.nextDrawAt, ...sec.pending.map(p => p.due), ...sec.botClaimAt.filter((t): t is number => t !== null)];
+  const times = [r.claim ? r.claim.at + CLAIM_MS : r.nextDrawAt, ...sec.botClaimAt.filter((t): t is number => t !== null)];
   return Math.min(...times);
 }
 

@@ -18,9 +18,10 @@ export class OnlineTable implements TableGame {
   hints = 3;
   ui = { toast };
   private saveT = 0;
+  private onChange: () => void;
 
-  constructor(uid: string, room: Room, hand: Hand | null) {
-    this.uid = uid; this.room = room; this.code = room.code;
+  constructor(uid: string, room: Room, hand: Hand | null, onChange: () => void = () => {}) {
+    this.uid = uid; this.room = room; this.code = room.code; this.onChange = onChange;
     this.setHand(hand);
   }
   update(room: Room) { this.room = room; }
@@ -74,6 +75,7 @@ export class OnlineTable implements TableGame {
     if (!this.room.drawn.includes(n)) return "notdrawn" as const;
     const c = this.me[ci];
     const r = c.marked.has(n) ? (c.marked.delete(n), "unmarked" as const) : (c.marked.add(n), "marked" as const);
+    this.onChange(); // repinta al instante, como en la partida normal
     this.persistMarks();
     return r;
   }
@@ -100,7 +102,7 @@ export class OnlineTable implements TableGame {
     const drawn = this.drawnSet, out: [number, number][] = [];
     this.me.forEach((c, ci) => c.nums.forEach(n => { if (drawn.has(n) && !c.marked.has(n)) out.push([ci, n]); }));
     if (!out.length) { toast("Lo llevas todo al día. ¡Bien visto!"); return null; }
-    this.hints--;
+    this.hints--; this.onChange();
     return out;
   }
 }

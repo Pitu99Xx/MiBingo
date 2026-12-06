@@ -65,22 +65,26 @@ export function OnlineRoom({ code, uid, profile, onExit, onBankrupt }: {
   const round = room?.round ?? 0;
   const table = useMemo(() => {
     if (!room || !["playing", "over"].includes(room.status)) { tableRef.current = null; return null; }
-    if (!tableRef.current || tableRef.current.room.round !== room.round) tableRef.current = new OnlineTable(uid, room, hand);
+    if (!tableRef.current || tableRef.current.room.round !== room.round) tableRef.current = new OnlineTable(uid, room, hand, () => force(x => x + 1));
     else tableRef.current.update(room);
     if (hand && hand.round === room.round && tableRef.current.me.length !== hand.cards.length) tableRef.current.setHand(hand);
     return tableRef.current;
   }, [room, hand, uid]);
   void round;
 
-  // El reloj: cuando toca la siguiente bola o evento, cualquier jugador avisa al servidor.
+  // El reloj: un solo móvil (el primero de la mesa que siga conectado) avisa al servidor un poco
+  // antes de la hora y el servidor espera al momento exacto. Los demás solo avisan si el primero falla.
   useEffect(() => {
     if (!room || !["picking", "playing"].includes(room.status) || !room.nextEventAt) return;
-    const wait = Math.max(120, Math.min(15000, room.nextEventAt - serverNow() + 120 + Math.random() * 250));
-    const t = window.setTimeout(() => { api.tick(code).catch(() => {}); }, wait);
-    // Por si el aviso se pierde, se reintenta.
-    const t2 = window.setTimeout(() => { api.tick(code).catch(() => {}); }, wait + 4000);
+    const leader = room.order.find(id => !room.players[id]?.left) === uid;
+    const due = room.nextEventAt - serverNow();
+    const wait = Math.max(0, Math.min(15000, leader ? due - 600 : due + 1200 + Math.random() * 600));
+    const tick = () => { api.tick(code).catch(() => {}); };
+    const t = window.setTimeout(tick, wait);
+    // Segundo aviso por si el primero llegó antes de tiempo o se perdió (si ya está hecho, no cuesta nada).
+    const t2 = window.setTimeout(tick, Math.max(0, due) + (leader ? 400 : 3500));
     return () => { clearTimeout(t); clearTimeout(t2); };
-  }, [room, code]);
+  }, [room, code, uid]);
 
   // Repintado suave para la cuenta atrás, el bombo y los carteles.
   useEffect(() => {
