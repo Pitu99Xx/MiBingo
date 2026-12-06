@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Avatar, Ball, CardView, CoinsChip } from "../components";
+import { Avatar, Ball, BomboArt, CardView, CoinsChip } from "../components";
 import { Card, genCard } from "../game/cards";
-import { AV_COLORS, Cfg, DAILY_BONUS, DAILY_MAX_BALL, MIN_AGE, PRICE, QUICK, RECHARGE_BELOW, SPEED_MS, START_COINS, costOf, pot, prizeOf } from "../game/rules";
+import { AV_COLORS, Cfg, DAILY_BONUS, DAILY_MAX_BALL, MIN_AGE, PERSONAS, PRICE, QUICK, RECHARGE_BELOW, SPEED_MS, START_COINS, costOf, pot, prizeOf } from "../game/rules";
 import { Profile, todayKey } from "../lib/profile";
 import { Settings } from "../lib/settings";
 import { shuffle } from "../lib/random";
@@ -11,11 +11,15 @@ import { toast } from "../lib/toast";
 import { APP_VERSION } from "../lib/version";
 
 /* ---------- Menú principal ---------- */
-export function Home({ profile, welcome, onWelcomeDone, savedDrawn, onRecharge, onQuick, onCustom, onResume, go, onLogout }: {
+export function Home({ profile, welcome, onWelcomeDone, savedDrawn, onRecharge, onQuick, onCustom, onResume, go, onLogout, onCreateRoom, onJoinRoom, onOnlineResume }: {
   profile: Profile; welcome: boolean; onWelcomeDone: () => void; savedDrawn: number | null; onRecharge: () => void;
+  onCreateRoom: () => void; onJoinRoom: (code: string) => Promise<void>; onOnlineResume: () => void;
   onQuick: () => void; onCustom: () => void; onResume: () => void; go: (s: "howto" | "stats" | "settings") => void; onLogout: () => void;
 }) {
   const [override, setOverride] = useState<number | null>(welcome ? 0 : null);
+  const [sheet, setSheet] = useState<"play" | "friends" | null>(null);
+  const [code, setCode] = useState("");
+  const [joining, setJoining] = useState(false);
   useEffect(() => {
     if (!welcome) return;
     // Las monedas de bienvenida vuelan al contador y cada una suma su parte hasta 500.
@@ -45,20 +49,31 @@ export function Home({ profile, welcome, onWelcomeDone, savedDrawn, onRecharge, 
         {savedDrawn !== null && (
           <div className="resume"><span>Partida en pausa · bola {savedDrawn}</span><button type="button" onClick={onResume}>Continuar</button></div>
         )}
-        <article className="quick">
-          <div className="deco" aria-hidden="true"><Ball n={22} size={40} /><Ball n={90} size={40} /></div>
-          <h3>Partida rápida</h3>
-          <p>{QUICK.players} jugadores · {QUICK.cards} cartones cada uno<br />Se juega línea y bingo · <span className="price"><span className="coin" />{quickCost} fichas</span></p>
-          <button className="btn gold" type="button" style={{ marginTop: 6 }} onClick={onQuick}>Jugar ahora</button>
-        </article>
-        <article className="custom">
-          <div className="fan" aria-hidden="true"><span style={{ "--t": "#e9def8" } as React.CSSProperties} /><span style={{ "--t": "#d6ebf7" } as React.CSSProperties} /><span style={{ "--t": "#fde2c8" } as React.CSSProperties} /></div>
-          <h3>Personalizada</h3>
-          <p>Monta tu mesa: tú decides cuántos juegan, con cuántos cartones y a qué ritmo.</p>
-          <div className="opts"><span>2–6 jugadores</span><span>1–5 cartones</span><span>3 ritmos</span></div>
-          <button className="btn velvet" type="button" style={{ marginTop: 4 }} onClick={onCustom}>Montar mi partida</button>
-        </article>
-        {savedDrawn !== null && <p className="small" style={{ marginTop: -6 }}>Si empiezas otra partida, la que está en pausa se pierde.</p>}
+        {profile.room && (
+          <div className="resume online"><span>Partida con amigos · mesa {profile.room}</span><button type="button" onClick={onOnlineResume}>Volver</button></div>
+        )}
+        <button type="button" className="entry solo" onClick={() => setSheet("play")}>
+          <div className="solo-art" aria-hidden="true">
+            <div className="bombo mini"><BomboArt popKey={0} /></div>
+            <div className="spill"><Ball n={7} size={30} /><Ball n={45} size={34} /><Ball n={88} size={28} /></div>
+          </div>
+          <div className="rivals" aria-hidden="true">
+            {PERSONAS.slice(0, 3).map(p => <span key={p.i} style={{ background: p.c }}>{p.i}</span>)}
+            <em>te esperan</em>
+          </div>
+          <h3>Jugar</h3>
+          <p>Contra los rivales de la casa, cuando quieras.</p>
+          <div className="entry-tags"><span><span className="coin" />Rápida · {quickCost}</span><span>A tu medida</span><span>Línea y bingo</span></div>
+          <span className="go" aria-hidden="true">›</span>
+        </button>
+        <button type="button" className="entry friends" onClick={() => setSheet("friends")}>
+          <div className="faces" aria-hidden="true"><span style={{ background: "#e0442e" }}>{(profile.name[0] || "T").toUpperCase()}</span><span style={{ background: "#1f9d74" }}>?</span><span style={{ background: "#7b55d6" }}>+</span></div>
+          <span className="codechip" aria-hidden="true">KTRX</span>
+          <h3>Jugar con amigos</h3>
+          <p>Crea una mesa, comparte el código y jugad a la vez.</p>
+          <div className="entry-tags"><span><span className="live" />En directo</span><span>Hasta 6</span></div>
+          <span className="go" aria-hidden="true">›</span>
+        </button>
         <div className="tiles">
           <button className="tile" type="button" onClick={() => go("howto")}><span className="ico">?</span>Cómo se juega</button>
           <button className="tile" type="button" onClick={() => go("stats")}><span className="ico">%</span>Mis números</button>
@@ -71,6 +86,46 @@ export function Home({ profile, welcome, onWelcomeDone, savedDrawn, onRecharge, 
         <button className="btn ghost" type="button" style={{ fontSize: 13, padding: 9 }} onClick={onLogout}>Cerrar sesión</button>
         <p className="small version">Versión {APP_VERSION}</p>
       </div>
+      {sheet && (
+        <div className="scrim" onClick={e => { if (e.target === e.currentTarget) setSheet(null); }}>
+          <div className="sheet-float" role="dialog" aria-label={sheet === "play" ? "Elegir partida" : "Jugar con amigos"}>
+            <div className="grab" />
+            <div className="sheet-head"><h3>{sheet === "play" ? "¿Cómo quieres jugar?" : "Jugar con amigos"}</h3><button className="back" type="button" aria-label="Cerrar" onClick={() => setSheet(null)}>×</button></div>
+            {sheet === "play" ? (
+              <>
+                {savedDrawn !== null && <p className="small">Si empiezas otra partida, la que está en pausa se pierde.</p>}
+                <article className="quick">
+                  <div className="deco" aria-hidden="true"><Ball n={22} size={40} /><Ball n={90} size={40} /></div>
+                  <h3>Partida rápida</h3>
+                  <p>{QUICK.players} jugadores · {QUICK.cards} cartones cada uno<br />Se juega línea y bingo · <span className="price"><span className="coin" />{quickCost} fichas</span></p>
+                  <button className="btn gold" type="button" style={{ marginTop: 6 }} onClick={() => { setSheet(null); onQuick(); }}>Jugar ahora</button>
+                </article>
+                <article className="custom">
+                  <div className="fan" aria-hidden="true"><span style={{ "--t": "#e9def8" } as React.CSSProperties} /><span style={{ "--t": "#d6ebf7" } as React.CSSProperties} /><span style={{ "--t": "#fde2c8" } as React.CSSProperties} /></div>
+                  <h3>Personalizada</h3>
+                  <p>Monta tu mesa: tú decides cuántos juegan, con cuántos cartones y a qué ritmo.</p>
+                  <div className="opts"><span>2–6 jugadores</span><span>1–5 cartones</span><span>3 ritmos</span></div>
+                  <button className="btn velvet" type="button" style={{ marginTop: 4 }} onClick={() => { setSheet(null); onCustom(); }}>Montar mi partida</button>
+                </article>
+              </>
+            ) : (
+              <div className="choice">
+                <button className="btn cyan" type="button" onClick={() => { setSheet(null); onCreateRoom(); }}>Crear una mesa</button>
+                <p className="small" style={{ textAlign: "center" }}>o únete a la mesa de un amigo con su código</p>
+                <form className="codebox" onSubmit={async e => {
+                  e.preventDefault();
+                  if (code.length !== 4) { toast("El código tiene 4 letras"); return; }
+                  setJoining(true); try { await onJoinRoom(code); setSheet(null); } finally { setJoining(false); }
+                }}>
+                  <input id="room-code" value={code} maxLength={4} placeholder="CÓDIGO" autoComplete="off" autoCapitalize="characters" aria-label="Código de la mesa"
+                    onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4))} />
+                  <button className="btn gold" type="submit" disabled={joining}>{joining ? "…" : "Entrar"}</button>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

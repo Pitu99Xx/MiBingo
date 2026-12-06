@@ -18,6 +18,19 @@ export interface GameUI {
   finished(r: GameResult): void;
 }
 
+/** Un asiento de la mesa (rival de la casa o jugador online). */
+export interface Seat { key: string; name: string; initials: string; color: string; left: number | null; label?: string; human?: boolean }
+
+/** Lo que la pantalla de juego necesita de una partida: la local (Game) o la online (OnlineTable). */
+export interface TableGame {
+  cfg: Cfg; drawn: number[]; drawnSet: Set<number>; phase: Phase; paused: boolean; over: boolean;
+  spinning: boolean; checking: boolean; banner: { title: string; sub: string } | null; callText: string;
+  me: Card[]; hints: number; ui: { toast(msg: string): void };
+  lastBall(): number | null; seats(): Seat[];
+  toggleMark(ci: number, n: number): "notdrawn" | "marked" | "unmarked" | "ignored";
+  userClaim(type: Phase): void; useHint(): [number, number][] | null;
+}
+
 export interface Bot { persona: number; name: string; initials: string; color: string; cards: Card[]; claimFor: Phase | null }
 
 export interface GameResult {
@@ -57,7 +70,7 @@ class Scheduler {
 
 const SPIN_MS = 950;
 
-export class Game {
+export class Game implements TableGame {
   cfg: Cfg;
   bag: number[];
   drawn: number[] = [];
@@ -129,6 +142,7 @@ export class Game {
   name(w: Who) { return w === "me" ? "tú" : this.bots[+w.slice(1)].name; }
   names(ws: Who[]) { return ws.map(w => this.name(w)).join(" y "); }
   lastBall() { return this.drawn.length ? this.drawn[this.drawn.length - 1] : null; }
+  seats(): Seat[] { return this.bots.map((b, i) => ({ key: "b" + i, name: b.name, initials: b.initials, color: b.color, left: this.botLeft(b) })); }
   botLeft(b: Bot) { return Math.min(...b.cards.map(c => this.phase === "linea" ? lineLeft(c) : bingoLeft(c))); }
   static callTexts(n: number) {
     const p = settings.phrases && PHRASES[n];

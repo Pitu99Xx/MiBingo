@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { Ball, BomboArt, CardView, CoinsChip, DealerArt, initials } from "../components";
-import { Game, GameResult, Who } from "../game/engine";
+import { GameResult, TableGame } from "../game/engine";
 import { MAXN } from "../game/cards";
 import { AV_COLORS, PRICE, RECHARGE_BELOW, START_COINS, prizeOf } from "../game/rules";
 import { settings } from "../lib/settings";
 import { beep } from "../lib/sound";
 
 export interface GameVisuals {
-  bubble(who: Who, text: string): void;
+  bubble(who: string, text: string): void;
   talk(ms: number): void;
   happy(): void;
 }
 
-export function GameScreen({ game, version, coins, playerName, playerColor, result, onPause, onResume, onExit, onAbandon, onSettings, onAgain, onMenu, onBankrupt, bindVisuals }: {
-  game: Game; version: number; coins: number; playerName: string; playerColor: number; result: (GameResult & { coinsAfter: number }) | null;
+export function GameScreen({ game, version, coins, playerName, playerColor, result, onPause, onResume, onExit, onAbandon, onSettings, onAgain, onMenu, onBankrupt, bindVisuals, online }: {
+  online?: { reactions: string[]; onReact: (t: string) => void; againLabel: string | null; waitingText: string };
+  game: TableGame; version: number; coins: number; playerName: string; playerColor: number; result: (GameResult & { coinsAfter: number }) | null;
   onPause: () => void; onResume: () => void; onExit: () => void; onAbandon: () => void; onSettings: () => void;
   onAgain: () => void; onMenu: () => void; onBankrupt: () => void; bindVisuals: (v: GameVisuals | null) => void;
 }) {
@@ -89,9 +90,10 @@ export function GameScreen({ game, version, coins, playerName, playerColor, resu
   }
 
   // Asientos de los rivales alrededor de la mesa.
-  const k = game.bots.length, L = Math.ceil(k / 2), R = k - L, angles: number[] = [];
-  for (let i = 0; i < L; i++) angles.push(130 + 100 * (i + .5) / L);
-  for (let i = 0; i < R; i++) angles.push(50 - 100 * (i + .5) / R);
+  const seats = game.seats();
+  const k = seats.length, L = Math.ceil(k / 2), R = k - L, angles: number[] = [];
+  for (let i = 0; i < L; i++) angles.push(120 + 120 * (i + .5) / L);
+  for (let i = 0; i < R; i++) angles.push(60 - 120 * (i + .5) / R);
 
   const phaseType = game.phase === "linea" ? "linea" : "bingo";
   const dealerCls = "dealer" + (game.spinning ? " drawing" : "") + (game.checking ? " checking" : "") + (talking ? " talking" : "") + (happy ? " happy" : "");
@@ -100,7 +102,9 @@ export function GameScreen({ game, version, coins, playerName, playerColor, resu
   return (
     <section className="screen s-game">
       <div className="g-top">
-        <button className="pausebtn" aria-label="Pausar partida" type="button" onClick={onPause}><i /></button>
+        {online
+          ? <button className="pausebtn exit" aria-label="Salir de la mesa" type="button" onClick={() => setQuit(true)}>✕</button>
+          : <button className="pausebtn" aria-label="Pausar partida" type="button" onClick={onPause}><i /></button>}
         <div className="counter"><b>Bola {game.drawn.length}</b>quedan {MAXN - game.drawn.length}</div>
         <CoinsChip value={coins} />
         <span className={"phase" + (phaseType === "bingo" ? " bingo" : "")}>{phaseType === "linea" ? "LÍNEA" : "BINGO"} <span className="coin" />{prizeOf(game.cfg, phaseType)}</span>
@@ -113,15 +117,17 @@ export function GameScreen({ game, version, coins, playerName, playerColor, resu
           <div className="plate">{last !== null && <Ball key={game.drawn.length} n={last} className="drop" />}</div>
           <div className="calltext">{game.callText}</div>
         </div>
-        {game.bots.map((b, i) => {
-          const a = angles[i] * Math.PI / 180, left = game.botLeft(b);
-          const x = Math.max(12, Math.min(88, 50 + 43 * Math.cos(a))), y = 66 + 27 * Math.sin(a);
+        {seats.map((b, i) => {
+          const a = angles[i] * Math.PI / 180, left = b.left;
+          const x = Math.max(12, Math.min(88, 50 + 43 * Math.cos(a))), y = 64 + 31 * Math.sin(a);
           return (
-            <div key={b.persona} className="seat" style={{ left: x + "%", top: y + "%" }}>
-              {bubbles["b" + i] && <span className="bub">{bubbles["b" + i]}</span>}
+            <div key={b.key} className={"seat" + (b.human ? " human" : "")} style={{ left: x + "%", top: y + "%" }}>
+              {bubbles[b.key] && <span className="bub">{bubbles[b.key]}</span>}
               <div className="av" style={{ "--c": b.color } as React.CSSProperties}>{b.initials}</div>
               <div className="nm">{b.name}</div>
-              <div className={"pill" + (left <= 1 ? " hot" : "")}>{left === 0 ? "¡lo tiene!" : left === 1 ? "¡le falta 1!" : `le faltan ${left}`}</div>
+              {b.label
+                ? <div className="pill online">{b.label}</div>
+                : left !== null && <div className={"pill" + (left <= 1 ? " hot" : "")}>{left === 0 ? "¡lo tiene!" : left === 1 ? "¡le falta 1!" : `le faltan ${left}`}</div>}
             </div>
           );
         })}
@@ -139,6 +145,9 @@ export function GameScreen({ game, version, coins, playerName, playerColor, resu
         </span>
         <button className="boardbtn" type="button" onClick={() => setBoard(true)}>Ver tablero</button>
       </div>
+      {online && !game.over && (
+        <div className="reacts">{online.reactions.map(t => <button key={t} type="button" onClick={() => online.onReact(t)}>{t}</button>)}</div>
+      )}
       <div className="cards-zone">
         <div className={"carousel" + (blur ? " blur" : "") + (settings.big ? " big" : "")} ref={listRef} onClick={onCellClick} onScroll={onScroll}>
           {game.me.map((c, ci) => (
@@ -172,9 +181,9 @@ export function GameScreen({ game, version, coins, playerName, playerColor, resu
       )}
       {quit && (
         <div className="overlay">
-          <h2 style={{ fontSize: 30 }}>¿Abandonar?</h2>
-          <p>Perderás las fichas de los cartones y los premios que llevas.</p>
-          <button className="btn primary" type="button" onClick={() => { setQuit(false); onAbandon(); }}>Sí, abandonar</button>
+          <h2 style={{ fontSize: 30 }}>{online ? "¿Salir de la mesa?" : "¿Abandonar?"}</h2>
+          <p>{online ? "La partida sigue sin ti. Tus cartones se quedan en la mesa y puedes volver desde el inicio mientras dure." : "Perderás las fichas de los cartones y los premios que llevas."}</p>
+          <button className="btn primary" type="button" onClick={() => { setQuit(false); onAbandon(); }}>{online ? "Sí, salir" : "Sí, abandonar"}</button>
           <button className="btn ghost" type="button" onClick={() => setQuit(false)}>Seguir jugando</button>
         </div>
       )}
@@ -187,12 +196,12 @@ export function GameScreen({ game, version, coins, playerName, playerColor, resu
           <p className="small" style={{ marginTop: 10 }}>Consultar el tablero no pausa la partida.</p>
         </div>
       )}
-      {result && <ResultOverlay r={result} onAgain={onAgain} onMenu={onMenu} onBankrupt={onBankrupt} />}
+      {result && <ResultOverlay r={result} onAgain={onAgain} onMenu={onMenu} onBankrupt={onBankrupt} againLabel={online ? online.againLabel : "Revancha"} waitingText={online?.waitingText} />}
     </section>
   );
 }
 
-function ResultOverlay({ r, onAgain, onMenu, onBankrupt }: { r: GameResult & { coinsAfter: number }; onAgain: () => void; onMenu: () => void; onBankrupt: () => void }) {
+function ResultOverlay({ r, onAgain, onMenu, onBankrupt, againLabel, waitingText }: { r: GameResult & { coinsAfter: number }; onAgain: () => void; onMenu: () => void; onBankrupt: () => void; againLabel: string | null; waitingText?: string }) {
   const net = r.prizes - r.cost - r.penalty, win = r.bingo, partial = !r.bingo && r.line;
   const broke = r.coinsAfter < PRICE, low = r.coinsAfter < RECHARGE_BELOW;
   const shown = useCountUpFrom(r.coinsBefore, r.coinsAfter);
@@ -222,7 +231,7 @@ function ResultOverlay({ r, onAgain, onMenu, onBankrupt }: { r: GameResult & { c
           ? <button className="btn primary" type="button" onClick={onBankrupt}>Continuar</button>
           : <>
               {low && <button className="btn primary" type="button" onClick={onBankrupt}>Recargar fichas</button>}
-              <button className="btn gold" type="button" onClick={onAgain}>Revancha</button>
+              {againLabel ? <button className="btn gold" type="button" onClick={onAgain}>{againLabel}</button> : waitingText ? <p className="small" style={{ textAlign: "center" }}>{waitingText}</p> : null}
               <button className="btn ghost" type="button" onClick={onMenu}>Volver al menú</button>
             </>}
       </div>

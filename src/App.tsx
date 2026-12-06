@@ -6,6 +6,8 @@ import { Ball } from "./components";
 import { Login, ProfileSetup, VerifyEmail, authError } from "./screens/Auth";
 import { Custom, Home, HowTo, Pick, SettingsScreen, StatsScreen } from "./screens/Menu";
 import { Bankrupt, GameScreen, GameVisuals } from "./screens/GameScreen";
+import { CreateRoom, OnlineRoom } from "./screens/Online";
+import { api, onlineError } from "./online/api";
 import { Game, GameResult, GameUI } from "./game/engine";
 import { Card } from "./game/cards";
 import { Cfg, DAILY_BONUS, DAILY_MAX_BALL, QUICK, RECHARGE_BELOW, START_COINS, costOf } from "./game/rules";
@@ -16,7 +18,7 @@ import { coinSound, fanfare, hush, rattle, sadTrombone, say, vibe } from "./lib/
 import { centerOf, coinFx, confetti } from "./lib/fx";
 import { APP_VERSION, justUpdatedFrom, useUpdater } from "./lib/version";
 
-type Screen = "home" | "custom" | "pick" | "game" | "settings" | "howto" | "stats";
+type Screen = "home" | "custom" | "pick" | "game" | "settings" | "howto" | "stats" | "online-create" | "online";
 type Result = GameResult & { coinsAfter: number };
 
 export default function App() {
@@ -32,6 +34,7 @@ export default function App() {
   const [result, setResult] = useState<Result | null>(null);
   const [bankrupt, setBankrupt] = useState(false);
   const [rechargeLater, setRechargeLater] = useState(false);
+  const [roomCode, setRoomCode] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<{ msg: string; id: number } | null>(null);
 
   const gameRef = useRef<Game | null>(null);
@@ -172,7 +175,17 @@ export default function App() {
           onQuick={() => { if (coinsRef.current < costOf(QUICK)) { toast(`La rápida cuesta ${costOf(QUICK)} fichas. Prueba una personalizada con menos cartones.`); return; } setCfg({ ...QUICK, speed: cfg.speed }); setPickFrom("home"); setScreen("pick"); }}
           onCustom={() => setScreen("custom")} onResume={resumeFromHome}
           go={s => { if (s === "settings") setSettingsReturn("home"); setScreen(s); }}
-          onLogout={() => { pauseGame(); signOut(auth); }} />;
+          onLogout={() => { pauseGame(); signOut(auth); }}
+          onCreateRoom={() => setScreen("online-create")}
+          onJoinRoom={async code => {
+            try { await api.join(code); setRoomCode(code); setScreen("online"); }
+            catch (e) { toast(onlineError(e)); throw e; }
+          }}
+          onOnlineResume={async () => {
+            const c = profile.room!;
+            try { await api.join(c); } catch { /* si ya no existe, la pantalla lo explica */ }
+            setRoomCode(c); setScreen("online");
+          }} />;
         break;
       case "custom":
         body = <Custom cfg={cfg} setCfg={setCfg} coins={profile.coins} onBack={() => setScreen("home")} onNext={() => { setPickFrom("custom"); setScreen("pick"); }} />;
@@ -200,6 +213,13 @@ export default function App() {
         break;
       case "howto": body = <HowTo onBack={() => setScreen("home")} />; break;
       case "stats": body = <StatsScreen profile={profile} onBack={() => setScreen("home")} />; break;
+      case "online-create":
+        body = <CreateRoom coins={profile.coins} onBack={() => setScreen("home")} onCreated={c => { setRoomCode(c); setScreen("online"); }} />;
+        break;
+      case "online":
+        body = roomCode ? <OnlineRoom code={roomCode} uid={uid} profile={profile} onExit={() => { setRoomCode(null); setScreen("home"); }} onBankrupt={() => setBankrupt(true)} /> : null;
+        if (!roomCode) window.setTimeout(() => setScreen("home"));
+        break;
     }
   }
 

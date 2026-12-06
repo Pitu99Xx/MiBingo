@@ -29,7 +29,7 @@ function Demo() {
   return (
     <div className="frame" id="frame">
       <div className="screens">
-        {view === "home" && <Home profile={profile} welcome={false} onWelcomeDone={() => {}} savedDrawn={12} onRecharge={() => {}} onQuick={() => {}} onCustom={() => {}} onResume={() => {}} go={() => {}} onLogout={() => {}} />}
+        {view === "home" && <Home profile={profile} welcome={false} onWelcomeDone={() => {}} savedDrawn={12} onRecharge={() => {}} onCreateRoom={() => {}} onJoinRoom={async () => {}} onOnlineResume={() => {}} onQuick={() => {}} onCustom={() => {}} onResume={() => {}} go={() => {}} onLogout={() => {}} />}
         {view !== "home" && <GameScreen game={g} version={0} coins={440} playerName="Lucía" playerColor={2}
           result={view === "result" ? { bingo: true, line: true, lineW: "tú", bingoW: "tú", drawn: 61, lastN: 42, att: 100, marked: 40, missed: [], cost: 60, prizes: 240, penalty: 0, falseClaims: 0, coinsBefore: 500, coinsAfter: 680 } : null}
           onPause={() => g.pause()} onResume={() => g.resume()} onExit={() => {}} onAbandon={() => {}} onSettings={() => {}} onAgain={() => {}} onMenu={() => {}} onBankrupt={() => {}}

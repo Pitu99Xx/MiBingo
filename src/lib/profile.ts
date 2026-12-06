@@ -13,6 +13,8 @@ export interface Profile {
   stats: Stats;
   settings: Settings;
   daily?: { date: string; done: boolean };
+  /** Mesa online en la que está ahora (la escribe el servidor). */
+  room?: string;
 }
 export const EMPTY_STATS: Stats = { games: 0, lines: 0, bingos: 0, marked: 0, missed: 0, bankrupt: 0, best: START_COINS };
 

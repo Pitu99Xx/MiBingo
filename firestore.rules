@@ -13,7 +13,7 @@ service cloud.firestore {
     function oldEnough(d) { return d.birthDate is timestamp && d.birthDate <= request.time - duration.value(5114, 'd'); }
 
     function validProfile(d) {
-      return d.keys().hasOnly(['name', 'birthDate', 'color', 'coins', 'stats', 'settings', 'daily', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['name', 'birthDate', 'color', 'coins', 'stats', 'settings', 'daily', 'room', 'createdAt', 'updatedAt'])
         && d.name is string && d.name.size() >= 2 && d.name.size() <= 14
         && oldEnough(d)
         && d.color is int && d.color >= 0 && d.color <= 5
@@ -28,13 +28,35 @@ service cloud.firestore {
         && request.resource.data.coins == 500;
       allow update: if isOwner(uid) && verified()
         && validProfile(request.resource.data)
-        && request.resource.data.birthDate == resource.data.birthDate;
+        && request.resource.data.birthDate == resource.data.birthDate
+        // La mesa online en la que estás la gestiona el servidor.
+        && request.resource.data.get('room', null) == resource.data.get('room', null);
       allow delete: if isOwner(uid);
 
       // Partida en pausa para reanudar (también desde otro dispositivo).
       match /saved/{docId} {
         allow read, delete: if isOwner(uid);
         allow write: if isOwner(uid) && verified() && docId == 'current';
+      }
+    }
+
+    // ---------- Mesas online ----------
+    // Todo lo que cambia la partida pasa por el servidor (función "mesa"). Desde el móvil solo se lee
+    // la mesa en la que estás y se guardan tus propias marcas.
+    match /rooms/{code} {
+      allow read: if signedIn() && request.auth.uid in resource.data.players;
+      allow write: if false;
+
+      match /hands/{uid} {
+        allow read: if isOwner(uid);
+        allow update: if isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marked'])
+          && request.resource.data.marked is map;
+        allow create, delete: if false;
+      }
+      // Bombo y cartones de los bots: solo el servidor.
+      match /secret/{doc} {
+        allow read, write: if false;
       }
     }
   }

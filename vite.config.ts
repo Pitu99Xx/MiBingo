@@ -22,7 +22,7 @@ export default defineConfig({
     target: "es2020",
     chunkSizeWarningLimit: 900,
     rollupOptions: {
-      output: { manualChunks: { firebase: ["firebase/app", "firebase/auth", "firebase/firestore"] } }
+      output: { manualChunks: { firebase: ["firebase/app", "firebase/auth", "firebase/firestore", "firebase/functions"] } }
     }
   }
 });

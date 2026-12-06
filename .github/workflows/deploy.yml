@@ -23,6 +23,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: npm ci
+        working-directory: functions
       - name: Credenciales de Firebase
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -37,6 +39,8 @@ jobs:
         run: npx --yes firebase-tools@14.27.0 deploy --only hosting --project mibingo-865e2 --non-interactive
       - name: Publicar las reglas de seguridad de Firestore
         run: npx --yes firebase-tools@14.27.0 deploy --only firestore:rules --project mibingo-865e2 --non-interactive
+      - name: Publicar el servidor de las mesas online
+        run: npx --yes firebase-tools@14.27.0 deploy --only functions --project mibingo-865e2 --non-interactive --force
       - name: Borrar credenciales
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
