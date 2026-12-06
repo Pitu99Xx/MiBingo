@@ -1,5 +1,7 @@
 export const PRICE = 20;
 export const START_COINS = 500;
+/** Por debajo de esta cantidad se ofrece recargar hasta START_COINS. */
+export const RECHARGE_BELOW = 100;
 export const FALSE_PENALTY = 10;
 export const DAILY_BONUS = 100;
 export const DAILY_MAX_BALL = 25;

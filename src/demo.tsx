@@ -13,8 +13,8 @@ import { EMPTY_STATS, Profile } from "./lib/profile";
 import { DEFAULT_SETTINGS } from "./lib/settings";
 import { say } from "./lib/sound";
 
-const profile: Profile = { name: "Lucía", birthDate: Timestamp.now(), color: 2, coins: 440, stats: EMPTY_STATS, settings: DEFAULT_SETTINGS };
 const view = new URLSearchParams(location.search).get("v") || "game";
+const profile: Profile = { name: "Lucía", birthDate: Timestamp.now(), color: 2, coins: view === "home" ? 60 : 440, stats: EMPTY_STATS, settings: DEFAULT_SETTINGS };
 
 function Demo() {
   const [, force] = useReducer(x => x + 1, 0);
@@ -29,13 +29,14 @@ function Demo() {
   return (
     <div className="frame" id="frame">
       <div className="screens">
-        {view === "home" && <Home profile={profile} welcome={false} onWelcomeDone={() => {}} savedDrawn={12} onQuick={() => {}} onCustom={() => {}} onResume={() => {}} go={() => {}} onLogout={() => {}} />}
+        {view === "home" && <Home profile={profile} welcome={false} onWelcomeDone={() => {}} savedDrawn={12} onRecharge={() => {}} onQuick={() => {}} onCustom={() => {}} onResume={() => {}} go={() => {}} onLogout={() => {}} />}
         {view !== "home" && <GameScreen game={g} version={0} coins={440} playerName="Lucía" playerColor={2}
           result={view === "result" ? { bingo: true, line: true, lineW: "tú", bingoW: "tú", drawn: 61, lastN: 42, att: 100, marked: 40, missed: [], cost: 60, prizes: 240, penalty: 0, falseClaims: 0, coinsBefore: 500, coinsAfter: 680 } : null}
           onPause={() => g.pause()} onResume={() => g.resume()} onExit={() => {}} onAbandon={() => {}} onSettings={() => {}} onAgain={() => {}} onMenu={() => {}} onBankrupt={() => {}}
           bindVisuals={v => { vis.current = v; }} />}
       </div>
       {view === "bankrupt" && <Bankrupt coins={8} onRefill={() => {}} onDone={() => {}} />}
+      {view === "recharge" && <Bankrupt coins={60} onRefill={() => {}} onDone={() => {}} onLater={() => {}} />}
       <canvas id="fx" />
     </div>
   );

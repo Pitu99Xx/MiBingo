@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Ball, BomboArt, CardView, CoinsChip, DealerArt, initials } from "../components";
 import { Game, GameResult, Who } from "../game/engine";
 import { MAXN } from "../game/cards";
-import { AV_COLORS, prizeOf } from "../game/rules";
+import { AV_COLORS, PRICE, RECHARGE_BELOW, START_COINS, prizeOf } from "../game/rules";
 import { settings } from "../lib/settings";
 import { beep } from "../lib/sound";
 
@@ -194,7 +194,7 @@ export function GameScreen({ game, version, coins, playerName, playerColor, resu
 
 function ResultOverlay({ r, onAgain, onMenu, onBankrupt }: { r: GameResult & { coinsAfter: number }; onAgain: () => void; onMenu: () => void; onBankrupt: () => void }) {
   const net = r.prizes - r.cost - r.penalty, win = r.bingo, partial = !r.bingo && r.line;
-  const broke = r.coinsAfter < 20;
+  const broke = r.coinsAfter < PRICE, low = r.coinsAfter < RECHARGE_BELOW;
   const shown = useCountUpFrom(r.coinsBefore, r.coinsAfter);
   useEffect(() => { if (broke) { const t = window.setTimeout(onBankrupt, 3600); return () => clearTimeout(t); } }, [broke, onBankrupt]);
   const title = win ? "¡BINGO!" : partial ? "¡Línea para ti!" : r.bingoW ? `Bingo para ${r.bingoW}` : "Se acabaron las bolas";
@@ -221,6 +221,7 @@ function ResultOverlay({ r, onAgain, onMenu, onBankrupt }: { r: GameResult & { c
         {broke
           ? <button className="btn primary" type="button" onClick={onBankrupt}>Continuar</button>
           : <>
+              {low && <button className="btn primary" type="button" onClick={onBankrupt}>Recargar fichas</button>}
               <button className="btn gold" type="button" onClick={onAgain}>Revancha</button>
               <button className="btn ghost" type="button" onClick={onMenu}>Volver al menú</button>
             </>}
@@ -242,23 +243,29 @@ function useCountUpFrom(from: number, to: number) {
   return v;
 }
 
-export function Bankrupt({ coins, onRefill, onDone }: { coins: number; onRefill: () => Promise<void> | void; onDone: () => void }) {
+/** Recarga de fichas. Si no llega ni para un cartón es "bancarrota"; si quedan pocas, se ofrece recargar. */
+export function Bankrupt({ coins, onRefill, onDone, onLater }: { coins: number; onRefill: () => Promise<void> | void; onDone: () => void; onLater?: () => void }) {
+  const broke = coins < PRICE;
   const [stage, setStage] = useState<"spill" | "empty" | "full">("spill");
   const [shown, setShown] = useState(coins);
-  const coinRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    animate(coins, 0, 800, setShown);
-    const t = window.setTimeout(() => { setStage("empty"); beep(110, .4, "square", .06); }, 900);
+    if (broke) animate(coins, 0, 800, setShown);
+    const t = window.setTimeout(() => { setStage("empty"); if (broke) beep(110, .4, "square", .06); }, broke ? 900 : 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const title = stage === "full" ? "¡De vuelta a la mesa!" : broke ? "Te has quedado sin fichas" : `Te quedan ${coins} fichas`;
+  const text = stage === "full" ? `Tienes otra vez ${START_COINS} fichas. Que la suerte te acompañe.`
+    : broke ? `No te llega ni para un cartón (${PRICE} fichas). No pasa nada: la casa invita.`
+    : `Con menos de ${RECHARGE_BELOW} fichas apenas da para jugar. La casa te recarga hasta ${START_COINS}, gratis.`;
   return (
     <div className="overlay bank">
-      <div ref={coinRef} className={"bigcoin" + (stage === "empty" ? " empty" : stage === "full" ? " full" : "")}>{shown}</div>
-      <div className="stamp" style={{ visibility: stage === "empty" ? "visible" : "hidden" }} key={stage}>BANCARROTA</div>
-      <h2 style={{ fontSize: 28 }}>{stage === "full" ? "¡De vuelta a la mesa!" : "Te has quedado sin fichas"}</h2>
-      <p>{stage === "full" ? "Tienes otra vez 500 fichas. Que la suerte te acompañe." : "No te llega ni para un cartón (20 fichas). No pasa nada: la casa invita."}</p>
-      {stage === "empty" && <button className="btn gold" type="button" onClick={async () => { setStage("full"); animate(0, 500, 1100, setShown); await onRefill(); }}>Recibir 500 fichas</button>}
+      <div className={"bigcoin" + (stage === "empty" && broke ? " empty" : stage === "full" ? " full" : "")}>{shown}</div>
+      <div className={"stamp" + (broke ? "" : " gold")} style={{ visibility: stage === "empty" ? "visible" : "hidden" }} key={stage}>{broke ? "BANCARROTA" : "¡POCAS FICHAS!"}</div>
+      <h2 style={{ fontSize: 28 }}>{title}</h2>
+      <p>{text}</p>
+      {stage === "empty" && <button className="btn gold" type="button" onClick={async () => { setStage("full"); animate(broke ? 0 : coins, START_COINS, 1100, setShown); await onRefill(); }}>Recargar hasta {START_COINS} fichas</button>}
+      {stage === "empty" && !broke && onLater && <button className="btn ghost" type="button" onClick={onLater}>Ahora no</button>}
       {stage === "full" && <button className="btn gold" type="button" onClick={onDone}>Volver al menú</button>}
     </div>
   );

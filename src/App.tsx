@@ -8,7 +8,7 @@ import { Custom, Home, HowTo, Pick, SettingsScreen, StatsScreen } from "./screen
 import { Bankrupt, GameScreen, GameVisuals } from "./screens/GameScreen";
 import { Game, GameResult, GameUI } from "./game/engine";
 import { Card } from "./game/cards";
-import { Cfg, DAILY_BONUS, DAILY_MAX_BALL, PRICE, QUICK, START_COINS, costOf } from "./game/rules";
+import { Cfg, DAILY_BONUS, DAILY_MAX_BALL, QUICK, RECHARGE_BELOW, START_COINS, costOf } from "./game/rules";
 import { Profile, SavedGame, deleteProfile, deleteSaved, loadSaved, patchProfile, saveGame, todayKey, watchProfile } from "./lib/profile";
 import { DEFAULT_SETTINGS, Settings, applySettings, settings as liveSettings } from "./lib/settings";
 import { onToast, toast } from "./lib/toast";
@@ -31,6 +31,7 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const [bankrupt, setBankrupt] = useState(false);
+  const [rechargeLater, setRechargeLater] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ msg: string; id: number } | null>(null);
 
   const gameRef = useRef<Game | null>(null);
@@ -152,8 +153,8 @@ export default function App() {
 
   // Bancarrota: sin fichas para un cartón y sin partida pendiente.
   useEffect(() => {
-    if (profile && screen === "home" && !saved && !welcome && profile.coins < PRICE && !bankrupt) setBankrupt(true);
-  }, [profile, screen, saved, welcome, bankrupt]);
+    if (profile && screen === "home" && !saved && !welcome && profile.coins < RECHARGE_BELOW && !bankrupt && !rechargeLater) setBankrupt(true);
+  }, [profile, screen, saved, welcome, bankrupt, rechargeLater]);
 
   // ---------- pantallas ----------
   let body: React.ReactNode;
@@ -167,7 +168,7 @@ export default function App() {
     const settings: Settings = { ...DEFAULT_SETTINGS, ...profile.settings };
     switch (screen) {
       case "home":
-        body = <Home profile={profile} welcome={welcome} onWelcomeDone={() => setWelcome(false)} savedDrawn={g && !g.over ? g.drawn.length : saved ? saved.drawn : null}
+        body = <Home profile={profile} welcome={welcome} onWelcomeDone={() => setWelcome(false)} savedDrawn={g && !g.over ? g.drawn.length : saved ? saved.drawn : null} onRecharge={() => setBankrupt(true)}
           onQuick={() => { if (coinsRef.current < costOf(QUICK)) { toast(`La rápida cuesta ${costOf(QUICK)} fichas. Prueba una personalizada con menos cartones.`); return; } setCfg({ ...QUICK, speed: cfg.speed }); setPickFrom("home"); setScreen("pick"); }}
           onCustom={() => setScreen("custom")} onResume={resumeFromHome}
           go={s => { if (s === "settings") setSettingsReturn("home"); setScreen(s); }}
@@ -211,7 +212,8 @@ export default function App() {
             coinFx(18, "gather", { x: 190, y: 700 }); confetti(90, .3); coinSound(16); fanfare();
             await setCoins(START_COINS, { "stats.bankrupt": increment(1) });
           }}
-          onDone={() => { setBankrupt(false); closeGame(); }} />
+          onDone={() => { setBankrupt(false); setRechargeLater(false); closeGame(); }}
+          onLater={() => { setBankrupt(false); setRechargeLater(true); if (screen === "game") closeGame(); }} />
       )}
       {pendingVersion && !calm && (
         <button type="button" className="update-pill" onClick={() => { pauseGame(); window.setTimeout(() => location.reload(), 600); }}>

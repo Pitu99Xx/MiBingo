@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Avatar, Ball, CardView, CoinsChip } from "../components";
 import { Card, genCard } from "../game/cards";
-import { AV_COLORS, Cfg, DAILY_BONUS, DAILY_MAX_BALL, MIN_AGE, PRICE, QUICK, SPEED_MS, costOf, pot, prizeOf } from "../game/rules";
+import { AV_COLORS, Cfg, DAILY_BONUS, DAILY_MAX_BALL, MIN_AGE, PRICE, QUICK, RECHARGE_BELOW, SPEED_MS, START_COINS, costOf, pot, prizeOf } from "../game/rules";
 import { Profile, todayKey } from "../lib/profile";
 import { Settings } from "../lib/settings";
 import { shuffle } from "../lib/random";
@@ -11,8 +11,8 @@ import { toast } from "../lib/toast";
 import { APP_VERSION } from "../lib/version";
 
 /* ---------- Menú principal ---------- */
-export function Home({ profile, welcome, onWelcomeDone, savedDrawn, onQuick, onCustom, onResume, go, onLogout }: {
-  profile: Profile; welcome: boolean; onWelcomeDone: () => void; savedDrawn: number | null;
+export function Home({ profile, welcome, onWelcomeDone, savedDrawn, onRecharge, onQuick, onCustom, onResume, go, onLogout }: {
+  profile: Profile; welcome: boolean; onWelcomeDone: () => void; savedDrawn: number | null; onRecharge: () => void;
   onQuick: () => void; onCustom: () => void; onResume: () => void; go: (s: "howto" | "stats" | "settings") => void; onLogout: () => void;
 }) {
   const [override, setOverride] = useState<number | null>(welcome ? 0 : null);
@@ -39,6 +39,9 @@ export function Home({ profile, welcome, onWelcomeDone, savedDrawn, onQuick, onC
         <CoinsChip value={profile.coins} override={override} />
       </div>
       <div className="pad home-pad">
+        {profile.coins < RECHARGE_BELOW && !welcome && (
+          <div className="resume recharge"><span>Te quedan <b>{profile.coins}</b> fichas</span><button type="button" onClick={onRecharge}>Recargar a {START_COINS}</button></div>
+        )}
         {savedDrawn !== null && (
           <div className="resume"><span>Partida en pausa · bola {savedDrawn}</span><button type="button" onClick={onResume}>Continuar</button></div>
         )}

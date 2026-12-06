@@ -338,6 +338,8 @@ label.f input:focus{border-color:var(--gold);outline:none}
 .overlay{align-items:center}
 .overlay > *{width:100%;max-width:520px}
 .overlay.bank > *{width:auto;max-width:100%}
+.overlay.bank > .bigcoin{width:150px;flex:none}
+.overlay.bank > .stamp{white-space:nowrap;font-size:clamp(30px,10vw,46px)}
 .overlay.bank > .btn{width:100%;max-width:520px}
 @media (min-width:760px){
   .home-pad{display:grid;grid-template-columns:1fr 1fr;align-items:stretch}
@@ -375,3 +377,5 @@ label.f input:focus{border-color:var(--gold);outline:none}
   .carousel > .slide{width:100%;margin-inline:auto;max-width:max(260px, calc(9 * (((100cqh - 48px) / 3 - 39px) / 2.7) + 30px))}
   .carousel .cell{aspect-ratio:1/.9;font-size:clamp(14px,3.2cqh,22px)}
 }
+.resume.recharge{background:var(--red);color:#fff}
+.resume.recharge button{background:#fff;color:var(--red-dk)}
